@@ -736,6 +736,7 @@ struct net_nbr *net_ipv6_nbr_add(struct net_if *iface,
 				 enum net_ipv6_nbr_state state)
 {
 	struct net_nbr *nbr;
+	bool send_ns = false;
 	int ret;
 #if defined(CONFIG_NET_MGMT_EVENT_INFO)
 	struct net_event_ipv6_nbr info;
@@ -772,13 +773,12 @@ struct net_nbr *net_ipv6_nbr_add(struct net_if *iface,
 	}
 
 	if (net_ipv6_nbr_data(nbr)->state == NET_IPV6_NBR_STATE_INCOMPLETE) {
-		/* Send NS so that we can verify that the neighbor is
-		 * reachable.
+		/* Send NS after releasing nbr_lock: net_ipv6_send_ns() acquires
+		 * the interface lock via source address selection, which would
+		 * invert the net_if_lock -> nbr_lock order used by
+		 * remove_ipv6_ifaddr().
 		 */
-		ret = net_ipv6_send_ns(iface, NULL, NULL, NULL, addr, false);
-		if (ret < 0) {
-			NET_DBG("Cannot send NS (%d)", ret);
-		}
+		send_ns = true;
 	}
 
 	NET_DBG("[%d] nbr %p state %d router %d IPv6 %s ll %s iface %p/%d",
@@ -799,6 +799,14 @@ struct net_nbr *net_ipv6_nbr_add(struct net_if *iface,
 
 out:
 	net_ipv6_nbr_unlock();
+
+	if (send_ns) {
+		ret = net_ipv6_send_ns(iface, NULL, NULL, NULL, addr, false);
+		if (ret < 0) {
+			NET_DBG("Cannot send NS (%d)", ret);
+		}
+	}
+
 	return nbr;
 }
 
