@@ -306,11 +306,21 @@ static int parse_configuration_descriptor(struct usb_device *const udev)
 		}
 
 		if (dhp->bDescriptorType == USB_DESC_INTERFACE_ASSOC) {
+			if (dhp->bLength < sizeof(struct usb_association_descriptor)) {
+				LOG_ERR("Invalid interface association descriptor size %u",
+					dhp->bLength);
+				return -EINVAL;
+			}
 			iad = (struct usb_association_descriptor *)dhp;
 			LOG_DBG("bFirstInterface %u", iad->bFirstInterface);
 		}
 
 		if (dhp->bDescriptorType == USB_DESC_INTERFACE) {
+			if (dhp->bLength < sizeof(struct usb_if_descriptor)) {
+				LOG_ERR("Invalid interface descriptor size %u",
+					dhp->bLength);
+				return -EINVAL;
+			}
 			if_desc = (struct usb_if_descriptor *)dhp;
 			LOG_DBG("bInterfaceNumber %u bAlternateSetting %u",
 				if_desc->bInterfaceNumber, if_desc->bAlternateSetting);
@@ -332,6 +342,11 @@ static int parse_configuration_descriptor(struct usb_device *const udev)
 		}
 
 		if (dhp->bDescriptorType == USB_DESC_ENDPOINT) {
+			if (dhp->bLength < sizeof(struct usb_ep_descriptor)) {
+				LOG_ERR("Invalid endpoint descriptor size %u",
+					dhp->bLength);
+				return -EINVAL;
+			}
 			ep_desc = (struct usb_ep_descriptor *)dhp;
 
 			ep_desc->wMaxPacketSize = sys_le16_to_cpu(ep_desc->wMaxPacketSize);
@@ -430,6 +445,14 @@ int usbh_device_set_configuration(struct usb_device *const udev, const uint8_t n
 
 	if (cfg_desc.bNumInterfaces >= UHC_INTERFACES_MAX) {
 		LOG_ERR("Unsupported number of interfaces");
+		err = -EINVAL;
+		goto error;
+	}
+
+	if (cfg_desc.bLength < sizeof(cfg_desc) ||
+	    cfg_desc.wTotalLength < cfg_desc.bLength) {
+		LOG_ERR("Invalid configuration descriptor length %u (total %u)",
+			cfg_desc.bLength, cfg_desc.wTotalLength);
 		err = -EINVAL;
 		goto error;
 	}
